@@ -191,6 +191,8 @@ inline IPAddress abus_socket::broadCastIp()
     return WiFi.localIP().v4() | ~WiFi.subnetMask().v4();
 #elif defined(ESP32)
     return WiFi.localIP() | ~WiFi.subnetMask();
+#else
+    return m_BroadCastIp;
 #endif
 }
 inline void abus_socket::begin()
@@ -231,6 +233,15 @@ inline void abus_socket::loop()
     if (len > MAX_DATA_LEN)
     {
         ABSOCK_ERR_PRINTF("*AB: loop()->packet too long (%d)\n", len);
+        // discard the packet: on the ESP32 parsePacket() returns 0 as long as unread data
+        // is left in the receive buffer, so receiving would stop here forever (issue #6).
+        // Udp.flush() can't be used, on the ESP8266 it calls endPacket() and sends.
+        char dummy[64];
+        while (Udp.available() > 0)
+        {
+            if (Udp.read(dummy, sizeof(dummy)) <= 0)
+                break;
+        }
         return;
     }
     if (len > 0)
